@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Orbit 360 Studio — Mac 데스크톱</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <div>
+      <h1>360 각도 다시 잡기 <span class="thin">Orbit 360 Studio · Mac</span></h1>
+      <p>어떤 360 카메라든 — equirectangular 360 MP4를 바로 열고, Insta360 원본 .insv도 변환해서 열고, 화면을 드래그해 각도를 잡고, 캡컷처럼 타임라인에 모아 릴스로 내보내요.</p>
+    </div>
+    <div class="top-actions">
+      <div class="file-badge"><span class="dot"></span><span>지금 보는 영상</span><b id="fileName">샘플 파노라마 (체험용)</b></div>
+      <div class="file-badge" style="margin-top:6px"><span class="dot"></span><span>프로젝트</span><b id="projectNameLabel">새 프로젝트</b></div>
+      <div class="btn-row" style="margin-top:8px">
+        <button class="btn small" id="saveProjectBtn">프로젝트 저장</button>
+        <button class="btn small" id="openProjectBtn">프로젝트 열기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 도구 상태 -->
+  <div class="tool-status" id="toolStatus" hidden>
+    <b id="toolStatusTitle">필요한 프로그램 확인 중…</b>
+    <span id="toolStatusBody"></span>
+    <button class="btn small" id="toolHelpBtn">설치 안내 보기</button>
+  </div>
+
+  <!-- 3단계 -->
+  <ol class="steps-bar" id="stepsBar">
+    <li data-step="1" class="active"><b>1</b> 파일 열기</li>
+    <li data-step="2"><b>2</b> 각도 잡기</li>
+    <li data-step="3"><b>3</b> 내보내기</li>
+  </ol>
+
+  <div class="layout">
+    <!-- ===== Viewer ===== -->
+    <section class="card viewer-card" aria-label="미리보기">
+      <div class="stage-outer">
+        <div class="stage" id="stage">
+          <canvas id="glcanvas"></canvas>
+          <video id="flatVideo" playsinline style="display:none"></video>
+          <div class="hud">
+            <div class="cross"></div>
+            <div class="src" id="srcBadge">샘플 · 360°</div>
+            <div class="rec" id="recBadge"><i></i>REC <span class="mono" id="recTime">00:00</span></div>
+            <div class="chips">
+              <span class="chip mono" id="chipYaw">YAW 0°</span>
+              <span class="chip mono" id="chipPitch">PITCH 0°</span>
+              <span class="chip mono" id="chipFov">FOV 75°</span>
+            </div>
+            <div class="drag-hint">드래그 = 각도 · 휠 = 줌</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="playback">
+        <button class="play-btn" id="playBtn" aria-label="재생 / 일시정지">▶</button>
+        <input type="range" class="seek" id="seek" min="0" max="1000" value="0" aria-label="재생 위치">
+        <span class="time-label mono" id="timeLabel">0:00 / 0:00</span>
+        <select class="speed-sel" id="speedSel" aria-label="재생 속도">
+          <option value="0.5">0.5×</option>
+          <option value="1" selected>1×</option>
+          <option value="1.5">1.5×</option>
+          <option value="2">2×</option>
+        </select>
+      </div>
+
+      <div class="kf-track-wrap">
+        <div class="kf-track" id="kfTrack" role="button" aria-label="키프레임 타임라인 — 눌러서 이동" tabindex="0">
+          <div class="fill" id="kfFill"></div>
+          <div class="playhead" id="kfPlayhead"></div>
+        </div>
+        <div class="kf-track-labels"><span>◆ = 키프레임 (각도가 저장된 지점)</span><span id="kfCountLabel">키프레임 0개</span></div>
+      </div>
+
+      <div style="margin-top:14px">
+        <div class="btn-row">
+          <button class="btn amber" id="addKfBtn">◆ 현재 각도로 키프레임 추가</button>
+          <button class="btn" id="resetAngleBtn">각도 초기화</button>
+        </div>
+        <p style="font-size:12.5px; color:var(--muted); line-height:1.55; margin:9px 0 0">사용법: 재생 위치를 옮기고 → 화면을 드래그해 각도를 잡고 → 키프레임을 추가하세요. 키프레임이 2개 이상이면 재생할 때 각도가 자동으로 이어져요.</p>
+      </div>
+
+      <!-- 각도 흐름 미니 미리보기 -->
+      <div class="flow-box">
+        <div class="flow-head">
+          <b>각도 흐름</b>
+          <span>드래그한 경로가 아래 작은 화면에 선으로 그려져요</span>
+        </div>
+        <canvas id="flowCanvas" width="640" height="160"></canvas>
+        <div class="btn-row" style="margin-top:10px">
+          <input type="text" id="flowNameInput" class="flow-sel" placeholder="흐름 이름 (예: 달리기 따라가기)" aria-label="흐름 이름">
+          <button class="btn small" id="flowSaveBtn">흐름 저장하기</button>
+          <button class="btn small" id="flowClearBtn">흐름 지우기</button>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <select class="flow-sel" id="flowList" aria-label="저장된 흐름"></select>
+          <button class="btn small" id="flowApplyBtn">이 클립에 적용</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Side controls ===== -->
+    <div class="side">
+
+      <section class="card panel">
+        <h2><span class="num">1</span>파일 열기</h2>
+        <p class="desc">360 MP4(GoPro Max, Ricoh Theta 등)는 변환 없이 바로 열어요. Insta360 원본 <b>.insv</b>는 자동으로 360 파노라마 MP4로 바꿔줘요. 폰 영상(MP4/MOV)도 타임라인에 같이 올릴 수 있어요.</p>
+        <div class="btn-row">
+          <button class="btn primary" id="open360Mp4Btn">360 MP4 열기</button>
+          <button class="btn" id="openInsvBtn">원본 열기 (.insv)</button>
+          <button class="btn" id="addPhoneBtn">폰 영상 추가</button>
+        </div>
+        <div class="drop" id="drop" style="margin-top:10px">
+          <p>여기에 360 영상(MP4)·사진을 끌어다 놓거나<br>아래 버튼으로 골라주세요</p>
+          <button class="btn primary" id="pickBtn">360 파일 선택</button>
+          <button class="btn" id="demoBtn" style="margin-left:6px">샘플로 체험하기</button>
+        </div>
+        <input type="file" id="fileInput" accept="video/*,image/*" hidden>
+        <div id="convertBox" style="margin-top:12px"></div>
+        <div class="tip" style="margin-top:12px">
+          <b>처음 열 때</b>
+          .insv 변환은 수평 맞춤·흔들림 보정이 기본으로 켜져 있어요. 8K 영상은 변환이 느리니 짧은 클립부터 써보세요.
+        </div>
+      </section>
+
+      <section class="card panel">
+        <h2><span class="num">2</span>여러 개 한 번에 변환</h2>
+        <p class="desc">.insv 파일을 여러 개 고르면 순서대로 바꿔줘요. 끝난 파일은 타임라인에 바로 올릴 수 있어요.</p>
+        <div class="btn-row">
+          <button class="btn" id="batchBtn">파일 여러 개 선택</button>
+        </div>
+        <div id="batchList" class="batch-list"></div>
+      </section>
+
+      <section class="card panel">
+        <h2><span class="num">3</span>화면 비율 · 화질</h2>
+        <p class="desc">릴스는 9:16, 유튜브는 16:9가 기본이에요. 비율을 바꿔도 잡아둔 각도는 그대로 유지돼요.</p>
+        <div class="seg cols-4" id="ratioSeg">
+          <button data-ratio="9:16" class="active">9:16<small>릴스·쇼츠</small></button>
+          <button data-ratio="16:9">16:9<small>유튜브</small></button>
+          <button data-ratio="1:1">1:1<small>피드</small></button>
+          <button data-ratio="4:5">4:5<small>피드 세로</small></button>
+        </div>
+        <div class="field-row" style="margin-top:14px">
+          <label for="qualitySel">내보내기 화질</label>
+          <select id="qualitySel" class="sel">
+            <option value="1080" selected>1080 (릴스용 · 빠름)</option>
+            <option value="4k">4K (고화질 · 느림)</option>
+          </select>
+        </div>
+        <div class="field-row">
+          <label for="convertSpeedSel">변환 속도</label>
+          <select id="convertSpeedSel" class="sel">
+            <option value="normal" selected>보통 (화질 우선)</option>
+            <option value="fast">빠르게 (미리보기용)</option>
+          </select>
+        </div>
+        <h2 style="margin-top:18px"><span class="num">4</span>보기 방식</h2>
+        <p class="desc">같은 각도라도 투영 방식에 따라 느낌이 완전히 달라져요.</p>
+        <div class="seg cols-3" id="projSeg">
+          <button data-proj="0" class="active">일반<small>왜곡 최소</small></button>
+          <button data-proj="2">피쉬아이<small>넓고 둥글게</small></button>
+          <button data-proj="1">리틀플래닛<small>동그란 행성</small></button>
+        </div>
+      </section>
+
+      <details class="card panel" id="advancedBox">
+        <summary><h2 style="display:inline"><span class="num">5</span>각도 자세히 조절</h2></summary>
+        <p class="desc">화면을 직접 드래그하는 게 제일 빠르지만, 미세 조정은 슬라이더가 정확해요.</p>
+        <div class="slider-row">
+          <div class="slider-head"><label for="yawRange">좌우 <span>Yaw</span></label><output class="mono" id="yawOut">0°</output></div>
+          <input type="range" id="yawRange" min="-180" max="180" step="0.5" value="0">
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><label for="pitchRange">위아래 <span>Pitch</span></label><output class="mono" id="pitchOut">0°</output></div>
+          <input type="range" id="pitchRange" min="-90" max="90" step="0.5" value="0">
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><label for="fovRange">줌 <span>화각 FOV</span></label><output class="mono" id="fovOut">75°</output></div>
+          <input type="range" id="fovRange" min="30" max="130" step="1" value="75">
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><label for="rollRange">기울기 <span>Roll</span></label><output class="mono" id="rollOut">0°</output></div>
+          <input type="range" id="rollRange" min="-45" max="45" step="0.5" value="0">
+        </div>
+        <div class="preset-row" role="group" aria-label="방향 프리셋">
+          <button data-view="front">정면</button>
+          <button data-view="left">왼쪽</button>
+          <button data-view="right">오른쪽</button>
+          <button data-view="back">뒤쪽</button>
+          <button data-view="up">하늘</button>
+          <button data-view="down">바닥</button>
+          <button data-view="level">수평 맞추기</button>
+        </div>
+        <div class="toggle-row">
+          <div><div class="t">키프레임 따라가기</div><div class="d">재생 중 저장된 각도 사이를 자동으로 움직여요</div></div>
+          <button type="button" class="switch" id="followKf" role="switch" aria-checked="true" aria-label="키프레임 따라가기"><span class="track"></span></button>
+        </div>
+        <div class="toggle-row">
+          <div><div class="t">부드럽게 연결</div><div class="d">키프레임 사이를 천천히 붙고 떨어지게 (끄면 일정한 속도)</div></div>
+          <button type="button" class="switch" id="smoothKf" role="switch" aria-checked="true" aria-label="부드럽게 연결"><span class="track"></span></button>
+        </div>
+      </details>
+
+      <section class="card panel">
+        <h2><span class="num">6</span>키프레임 목록</h2>
+        <p class="desc">눌러서 그 위치로 이동하고, 필요 없는 건 지우세요.</p>
+        <div class="btn-row">
+          <button class="btn small" id="panBtn">자동 팬 만들기</button>
+          <button class="btn small" id="zoominBtn">자동 줌인 만들기</button>
+        </div>
+        <p style="font-size:12px; color:var(--muted); margin:8px 0 0; line-height:1.5">현재 위치부터 3초 동안 옆으로 60° 이동 / 줌인하는 키프레임 쌍을 자동으로 찍어줘요.</p>
+        <div id="kfListWrap"></div>
+      </section>
+
+      <section class="card panel">
+        <h2><span class="num">7</span>앞뒤 자르기</h2>
+        <p class="desc">지금 보고 있는 클립의 앞뒤를 잘라요. 타임라인의 클립 자르기와는 별개로, 원본 영상 자체의 구간을 정해요.</p>
+        <div class="field-row">
+          <label for="trimInInput">시작 (초)</label>
+          <input type="number" id="trimInInput" min="0" step="0.1" value="0">
+        </div>
+        <div class="field-row">
+          <label for="trimOutInput">끝 (초, 0이면 끝까지)</label>
+          <input type="number" id="trimOutInput" min="0" step="0.1" value="0">
+        </div>
+        <div class="btn-row">
+          <button class="btn small" id="trimApplyBtn">이 클립에 적용</button>
+          <button class="btn small" id="trimResetBtn">자르기 해제</button>
+        </div>
+      </section>
+
+      <section class="card panel">
+        <h2><span class="num">8</span>내보내기</h2>
+        <p class="desc">타임라인 순서대로, 화면 전환까지 넣어서 하나의 영상으로 만들어요. 360 클립은 잡아둔 각도대로 재생하면서 녹화해요.</p>
+        <div class="btn-row">
+          <button class="btn" id="snapBtn">📷 사진으로 저장</button>
+          <button class="btn primary" id="recordBtn">● 영상으로 내보내기</button>
+        </div>
+        <a class="dl-link" id="dlLink" href="#" download hidden>⬇ 녹화된 영상 다운로드</a>
+        <p id="exportNote" style="font-size:12px; color:var(--muted); margin:10px 0 0; line-height:1.55">MP4로 저장돼요. 4K는 변환·인코딩이 느릴 수 있어요. 사진(정지 화면)은 PNG예요.</p>
+      </section>
+
+      <section class="card panel">
+        <h2><span class="num">9</span>VR로 보기 <span class="thin">Meta Quest</span></h2>
+        <p class="desc">지금 보고 있는 360 클립을 같은 와이파이의 퀘스트에서 헤드셋으로 바로 확인할 수 있어요. 맥에 내장 서버가 켜지고, 퀘스트 브라우저에서 주소를 열면 돼요.</p>
+        <div class="vr-status" id="vrStatusLine">서버 꺼짐 — 360 클립을 먼저 열어주세요</div>
+        <div class="btn-row" style="margin-top:10px">
+          <button class="btn primary" id="vrStartBtn">VR 서버 시작</button>
+          <button class="btn" id="vrStopBtn" disabled>서버 중지</button>
+        </div>
+        <div id="vrInfo" hidden>
+          <div class="vr-addr"><span>퀘스트에서 열 주소</span><b class="mono" id="vrUrl"></b></div>
+          <img id="vrQr" alt="VR 접속 QR 코드" />
+          <p class="vr-help">1) 퀘스트와 맥을 같은 와이파이에 연결해요<br />2) 퀘스트 브라우저에서 위 주소를 열거나 QR 코드를 스캔해요<br />3) 페이지에서 <b>영상 재생하기</b>를 누른 뒤 <b>Enter VR</b>을 눌러요</p>
+        </div>
+      </section>
+
+      <section class="card panel">
+        <h2>지로님 사용 순서</h2>
+        <ol class="steps">
+          <li>360 MP4를 바로 열거나, .insv 원본을 열면 자동으로 360 영상으로 변환돼요</li>
+          <li>드래그로 주인공이 화면에 오게 각도 잡기</li>
+          <li>장면이 바뀔 때마다 키프레임 추가</li>
+          <li>타임라인에 폰 영상을 이어 붙이고 화면 전환 고르기</li>
+          <li>처음부터 재생해 움직임 확인 → 내보내기</li>
+        </ol>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- ===== Timeline ===== -->
+  <section class="card timeline-card" aria-label="타임라인">
+    <div class="timeline-head">
+      <h2>타임라인 <span class="thin">— 360 클립과 폰 영상을 순서대로 이어요</span></h2>
+      <span class="mono" id="timelineTotal">총 0:00</span>
+    </div>
+    <div class="timeline-strip" id="timelineStrip"></div>
+    <div class="timeline-tools">
+      <button class="btn small" id="splitBtn">지금 위치에서 나누기</button>
+      <button class="btn small" id="moveLeftBtn">◀ 앞으로</button>
+      <button class="btn small" id="moveRightBtn">뒤로 ▶</button>
+      <button class="btn small" id="removeClipBtn">클립 삭제</button>
+      <span class="timeline-hint">클립을 누르면 위 미리보기에서 각도를 잡을 수 있어요. 클립 사이 전환은 각 클립 아래에서 고르세요.</span>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+<video id="srcVideo" playsinline loop crossorigin="anonymous" style="display:none"></video>
+
+<script src="app.js"></script>
+</body>
+</html>
