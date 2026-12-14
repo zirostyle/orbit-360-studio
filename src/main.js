@@ -106,7 +106,7 @@ ipcMain.handle('tools:status', async () => {
   if (status['insta360-stitch'].ok) versions['insta360-stitch'] = await convert.toolVersion('insta360-stitch', ['--version']);
   if (status.ffmpeg.ok) versions.ffmpeg = await convert.toolVersion('ffmpeg', ['-version']);
   if (status.ffprobe.ok) versions.ffprobe = await convert.toolVersion('ffprobe', ['-version']);
-  return { status, versions };
+  return { status, versions, platform: process.platform };
 });
 
 // ---------- IPC: 파일 대화상자 ----------

@@ -721,6 +721,10 @@
   }
   $('toolHelpBtn').addEventListener('click', function () { showSetupHelp(); });
   function showSetupHelp() {
+    if ((state.tools && state.tools.platform === 'win32') || /Windows/i.test(navigator.userAgent)) {
+      alert('윈도우에서 360 MP4 열기·편집은 바로 할 수 있어요.\n\nFFmpeg/FFprobe는 MP4 내보내기에 필요해요. ffmpeg.org/download.html에서 윈도우 빌드를 받아 bin 폴더를 PATH에 추가한 뒤 앱을 다시 시작하세요.\n\nInsta360 .insv 원본은 우선 Insta360 Studio에서 360 MP4로 내보내고 이 앱에서 여세요.');
+      return;
+    }
     toast('설치 안내: 맥 터미널에서 brew install ffmpeg, cargo install insta360-stitch-cli');
     alert(
       '맥에 설치할 것\n\n' +

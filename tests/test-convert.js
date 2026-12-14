@@ -15,9 +15,9 @@ const convert = require('../src/convert');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'insta360-test-'));
 
 function writeFakeBin(name, body) {
-  const p = path.join(tmp, name);
-  fs.writeFileSync(p, '#!/usr/bin/env node\n' + body, { mode: 0o755 });
-  return p;
+  const p = path.join(tmp, name + '.js');
+  fs.writeFileSync(p, body);
+  return [process.execPath, p];
 }
 
 // 가짜 insta360-stitch: 인자를 로그에 남기고, video/photo면 출력 파일을 만든다.
@@ -127,11 +127,12 @@ test('probeMedia + reencodeExport: 실제 ffmpeg으로 작은 영상을 읽고 �
   // ffmpeg이 없으면 이 테스트는 건너뜁니다 (맥에서는 설치됨).
   const tools = await convert.checkTools();
   if (!tools.ffmpeg.ok || !tools.ffprobe.ok) {
-    t.skip('ffmpeg/ffprobe가 없어 건너뜀 (맥에서 다시 실행)');
+    assert.notEqual(process.env.ORBIT_REQUIRE_FFMPEG, '1', 'FFmpeg and FFprobe must be available for CI');
+    t.skip('ffmpeg/ffprobe가 없어 건너뜀');
     return;
   }
   const src = path.join(tmp, 'src.mp4');
-  await run('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'testsrc=duration=2:size=640x360:rate=30', '-pix_fmt', 'yuv420p', src]);
+  await run(tools.ffmpeg.path, ['-y', '-f', 'lavfi', '-i', 'testsrc=duration=2:size=640x360:rate=30', '-pix_fmt', 'yuv420p', src]);
   const media = await convert.probeMedia(src);
   assert.ok(media.duration >= 1.9 && media.duration <= 2.1, '길이 약 2초');
   assert.equal(media.width, 640);
@@ -148,20 +149,18 @@ test('probeMedia + reencodeExport: 실제 ffmpeg으로 작은 영상을 읽고 �
   assert.ok(fs.statSync(out).size > 1000);
 });
 
-test('checkTools: PATH에 가짜 바이너리를 두면 ok로 보인다', async () => {
-  const binDir = path.join(tmp, 'bins');
+test('checkTools: PATH 도구를 찾고 없는 도구는 구분한다', async () => {
+  const binDir = path.join(tmp, 'test tools');
   fs.mkdirSync(binDir, { recursive: true });
-  for (const name of ['insta360-stitch', 'ffmpeg', 'ffprobe']) {
-    fs.writeFileSync(path.join(binDir, name), '#!/bin/sh\necho fake\n', { mode: 0o755 });
-  }
-  const oldPath = process.env.PATH;
-  process.env.PATH = binDir + ':' + oldPath;
-  try {
-    const status = await convert.checkTools();
-    assert.equal(status['insta360-stitch'].ok, true);
-    assert.equal(status.ffmpeg.ok, true);
-    assert.equal(status.ffprobe.ok, true);
-  } finally {
-    process.env.PATH = oldPath;
-  }
+  const stub = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+  const expected = path.join(binDir, stub);
+  fs.writeFileSync(expected, '#!/bin/sh\necho fake\n', { mode: 0o755 });
+  const key = process.platform === 'win32' ? 'Path' : 'PATH';
+  const otherDir = path.join(tmp, 'missing');
+  const status = await convert.checkTools({ ...Object.fromEntries(
+    Object.entries(process.env).filter(([k]) => k.toLowerCase() !== 'path')
+  ), [key]: [otherDir, binDir].join(path.delimiter) + (process.platform === 'win32' ? '' : path.delimiter + '/usr/bin' + path.delimiter + '/bin') });
+  assert.deepEqual(status.ffmpeg, { ok: true, path: expected });
+  // Use a controlled PATH-only search on Windows, no machine-specific tools.
+  if (process.platform === 'win32') assert.deepEqual(status['insta360-stitch'], { ok: false, path: null });
 });

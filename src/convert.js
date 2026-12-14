@@ -2,7 +2,7 @@
 /**
  * convert.js — .insv 변환·도구 확인·내보내기 재인코딩 (Electron 메인 프로세스용)
  *
- * 사용하는 외부 도구 (모두 맥에 직접 설치해야 합니다):
+ * 사용하는 외부 도구 (별도 설치):
  *  - insta360-stitch : https://github.com/rgryta/insta360-stitch (0.0.3 기준)
  *      설치: cargo install insta360-stitch-cli  또는 GitHub 릴리스 바이너리
  *      명령: insta360-stitch video <입력.insv> <출력.mp4> --preset veryfast
@@ -19,20 +19,40 @@ const os = require('node:os');
 
 const TOOL_NAMES = ['insta360-stitch', 'ffmpeg', 'ffprobe'];
 
-// 맥 Homebrew 기본 경로까지 PATH에 더해 둡니다.
+// macOS GUI launches may omit Homebrew. Windows uses Path and .exe files.
 const EXTRA_PATHS = ['/opt/homebrew/bin', '/usr/local/bin', '/opt/homebrew/sbin'];
+function pathKey(env) {
+  return process.platform === 'win32'
+    ? Object.keys(env).find((key) => key.toLowerCase() === 'path') || 'Path'
+    : 'PATH';
+}
+
 function withBrewPath(env) {
   const e = { ...env };
-  const parts = (e.PATH || '').split(':').filter(Boolean);
+  if (process.platform !== 'darwin') return e;
+  const parts = (e.PATH || '').split(path.delimiter).filter(Boolean);
   for (const p of EXTRA_PATHS) if (!parts.includes(p)) parts.push(p);
-  e.PATH = parts.join(':');
+  e.PATH = parts.join(path.delimiter);
   return e;
 }
 
-/** which <name> — 찾으면 절대 경로, 없으면 null */
-function which(name) {
+function windowsTool(name, env) {
+  const file = name.toLowerCase().endsWith('.exe') ? name : name + '.exe';
+  for (const entry of String(env[pathKey(env)] || '').split(path.delimiter)) {
+    const dir = entry.trim().replace(/^"|"$/g, '');
+    if (!path.isAbsolute(dir)) continue;
+    const candidate = path.join(dir, file);
+    try {
+      if (fs.statSync(candidate).isFile()) return candidate;
+    } catch { /* try next PATH entry */ }
+  }
+  return null;
+}
+
+function which(name, env) {
+  if (process.platform === 'win32') return Promise.resolve(windowsTool(name, env));
   return new Promise((resolve) => {
-    execFile('which', [name], { env: withBrewPath(process.env) }, (err, stdout) => {
+    execFile('which', [name], { env }, (err, stdout) => {
       if (err) return resolve(null);
       const p = String(stdout || '').trim().split('\n')[0];
       resolve(p || null);
@@ -40,11 +60,33 @@ function which(name) {
   });
 }
 
+function command(bin, args, env) {
+  // Test fixtures use the running Node executable with a JS script argument.
+  if (Array.isArray(bin)) return [bin[0], [...bin.slice(1), ...args]];
+  if (process.platform === 'win32' && TOOL_NAMES.includes(bin)) {
+    const found = windowsTool(bin, env);
+    if (!found) throw new Error(`'${bin}.exe'을 찾지 못했습니다. 설치 후 PATH에 추가하고 앱을 다시 시작해 주세요.`);
+    return [found, args];
+  }
+  return [bin, args];
+}
+
+function execTool(bin, args, opts, callback) {
+  try {
+    const env = withBrewPath(process.env);
+    const [file, argv] = command(bin, args, env);
+    execFile(file, argv, { ...opts, env, windowsHide: true }, callback);
+  } catch (err) {
+    callback(err);
+  }
+}
+
 /** 설치된 도구들의 상태를 확인합니다. { name: { ok, path } } */
-async function checkTools() {
+async function checkTools(env = process.env) {
+  const searchEnv = withBrewPath(env);
   const out = {};
   for (const name of TOOL_NAMES) {
-    const p = await which(name);
+    const p = await which(name, searchEnv);
     out[name] = { ok: Boolean(p), path: p };
   }
   return out;
@@ -53,7 +95,7 @@ async function checkTools() {
 /** 도구 버전 한 줄 (없으면 null) */
 function toolVersion(bin, args) {
   return new Promise((resolve) => {
-    execFile(bin, args, { env: withBrewPath(process.env), timeout: 15000 }, (err, stdout, stderr) => {
+    execTool(bin, args, { timeout: 15000 }, (err, stdout, stderr) => {
       if (err) return resolve(null);
       const line = String(stdout || stderr || '').split('\n').find((l) => l.trim());
       resolve(line ? line.trim().slice(0, 120) : null);
@@ -121,7 +163,7 @@ function convertPhoto(inputPath, outputPath, opts = {}) {
 function insvInfo(inputPath, opts = {}) {
   const bin = opts.stitchBin || 'insta360-stitch';
   return new Promise((resolve, reject) => {
-    execFile(bin, ['info', inputPath], { env: withBrewPath(process.env), maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execTool(bin, ['info', inputPath], { maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) return reject(new Error(`insta360-stitch info 실패: ${String(stderr || err.message).slice(0, 300)}`));
       try {
         resolve(JSON.parse(String(stdout)));
@@ -137,7 +179,7 @@ function probeMedia(filePath, opts = {}) {
   const bin = opts.ffprobeBin || 'ffprobe';
   const args = ['-v', 'quiet', '-print_format', 'json', '-show_format', '-show_streams', filePath];
   return new Promise((resolve, reject) => {
-    execFile(bin, args, { env: withBrewPath(process.env), maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execTool(bin, args, { maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) return reject(new Error(`ffprobe 실패: ${String(stderr || err.message).slice(0, 300)}`));
       try {
         const j = JSON.parse(String(stdout));
@@ -196,7 +238,9 @@ function reencodeExport(inputPath, outputPath, ratio, quality, opts = {}) {
 /** 자식 프로세스 실행 + 진행률 이벤트. 공통 헬퍼. */
 function runProcess(bin, args, opts = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(bin, args, { env: withBrewPath(process.env) });
+    const env = withBrewPath(process.env);
+    const [file, argv] = command(bin, args, env);
+    const child = spawn(file, argv, { env, windowsHide: true });
     let settled = false;
     let lastErr = '';
     const startedAt = Date.now();
@@ -234,7 +278,7 @@ function runProcess(bin, args, opts = {}) {
     };
     child.stdout.on('data', onLine);
     child.stderr.on('data', onLine);
-    child.on('error', (err) => finish(new Error(`'${bin}'을 실행하지 못했습니다: ${err.message}. 맥에 설치돼 있는지 확인해 주세요.`)));
+    child.on('error', (err) => finish(new Error(`'${bin}'을 실행하지 못했습니다: ${err.message}. 도구가 설치돼 있고 PATH에 추가돼 있는지 확인해 주세요.`)));
     child.on('close', (code) => {
       if (code === 0) {
         if (opts.onProgress) opts.onProgress({ percent: 100, stage: opts.stage || '작업 중', detail: '완료', elapsedSec: Math.round((Date.now() - startedAt) / 1000) });
