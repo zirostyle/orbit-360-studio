@@ -32,7 +32,32 @@
         }
       ]
     },
-    "productName": "Orbit 360 Studio"
+    "productName": "Orbit 360 Studio",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "${productName}-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-portable.${ext}"
+    }
   },
   "description": "Orbit 360 Studio — a universal 360° video editor for Mac: reframe any equirectangular 360 MP4 (or Insta360 .insv via conversion), edit on a CapCut-style timeline, and preview instantly on Meta Quest over local Wi-Fi",
   "devDependencies": {
@@ -53,7 +78,9 @@
     "dist:dir": "electron-builder --mac --dir",
     "pack": "electron-builder --mac --dir",
     "start": "electron .",
-    "test": "node --test tests/test-convert.js tests/test-project.js tests/test-vr-server.js"
+    "test": "node --test tests/test-convert.js tests/test-project.js tests/test-vr-server.js",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win"
   },
   "version": "1.1.0",
   "dependencies": {
