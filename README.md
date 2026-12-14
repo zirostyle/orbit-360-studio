@@ -1,5 +1,15 @@
 # Orbit 360 Studio
 
+![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
+![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
+![Electron](https://img.shields.io/badge/Electron-45-47848F.svg)
+![Status: early](https://img.shields.io/badge/status-early%20development-orange.svg)
+
+> **Demo:** A demo GIF/screenshots from a real Mac session are planned but not
+> included yet — see [Screenshots](#screenshots) and
+> [Project status](#project-status--tested-and-not-yet-tested) for what has
+> and has not been verified on real hardware.
+
 > 🇰🇷 한국어 한 줄 소개: 어떤 360 카메라 영상이든 열고 각도를 다시 잡아 릴스로 내보내고, Meta Quest에서 바로 VR로 확인할 수 있는 Mac용 360° 영상 편집기입니다.
 
 ## What it is

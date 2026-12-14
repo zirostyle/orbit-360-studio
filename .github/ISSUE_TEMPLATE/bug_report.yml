@@ -1,0 +1,39 @@
+name: Bug report
+description: Report a problem with Orbit 360 Studio
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a ...
+        2. Click ...
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: macOS version, Mac model/chip, app version or commit.
+      placeholder: "macOS 15.x, MacBook Air M2, v1.1"
+    validations:
+      required: true
+  - type: input
+    id: filetype
+    attributes:
+      label: File type
+      description: Camera and file type involved (e.g. Insta360 X5 .insv, GoPro Max MP4, 8K/5.7K).
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Console output, error messages, or screenshots if available.
